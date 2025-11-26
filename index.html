@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fruit Ninja Game</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: "Segoe UI", system-ui, sans-serif;
+            background: #000;
+            color: #f9fafb;
+            user-select: none;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Dynamic Background */
+        #bg-layer {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at center, #1e293b 0%, #020617 100%);
+            z-index: 0;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #shaker {
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+        
+        .shake-anim {
+            animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-4px, -1px, 0); }
+            20%, 80% { transform: translate3d(5px, 2px, 0); }
+            30%, 50%, 70% { transform: translate3d(-8px, -4px, 0); }
+            40%, 60% { transform: translate3d(8px, 4px, 0); }
+        }
+
+        #webcam {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+            opacity: 0; 
+            pointer-events: none;
+        }
+
+        #output_canvas {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 10;
+            touch-action: none;
+        }
+
+        /* UI Layers */
+        #ui-layer {
+            position: absolute;
+            inset: 0;
+            z-index: 20;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 24px;
+        }
+
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+        }
+
+        .hud-left, .hud-right { display: flex; gap: 16px; }
+
+        .hud-card {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 10px 24px;
+            border-radius: 99px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            transition: transform 0.2s;
+        }
+
+        .hud-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: #94a3b8;
+            font-weight: 700;
+        }
+
+        .hud-value {
+            font-size: 28px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            color: #f1f5f9;
+            line-height: 1;
+        }
+
+        #status-banner {
+            text-align: center;
+            font-size: 48px;
+            font-weight: 900;
+            color: #facc15;
+            text-shadow: 0 0 30px rgba(250, 204, 21, 0.8), 2px 2px 0px rgba(0,0,0,0.5);
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            opacity: 0;
+            transform: scale(0.8);
+            transition: opacity 0.2s ease-out, transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            margin-bottom: 20px;
+        }
+
+        #status-banner.visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        #overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 30;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(2, 6, 23, 0.92);
+            backdrop-filter: blur(8px);
+        }
+
+        .menu-card {
+            background: #0f172a;
+            padding: 40px;
+            border-radius: 32px;
+            text-align: center;
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8);
+            max-width: 500px;
+            width: 90%;
+            position: relative;
+        }
+
+        .title {
+            font-size: 48px;
+            font-weight: 900;
+            background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: -2px;
+            filter: drop-shadow(0 2px 10px rgba(251, 191, 36, 0.3));
+        }
+
+        .rules-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 30px;
+            text-align: left;
+        }
+
+        .rule-item {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 14px;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            transition: background 0.2s;
+        }
+        
+        .rule-icon {
+            font-size: 24px;
+            background: rgba(0,0,0,0.3);
+            width: 44px;
+            height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+        }
+
+        .rule-text { display: flex; flex-direction: column; }
+        .rule-title { color: #e2e8f0; font-weight: 700; font-size: 15px; }
+        .rule-desc { color: #94a3b8; font-size: 13px; margin-top: 2px; }
+        .danger { color: #f87171; }
+        .gold { color: #facc15; }
+
+        .btn {
+            background: linear-gradient(135deg, #22c55e, #16a34a);
+            color: white;
+            border: none;
+            padding: 18px 48px;
+            font-size: 20px;
+            font-weight: 800;
+            border-radius: 100px;
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.1s, filter 0.1s;
+            box-shadow: 0 4px 20px rgba(22, 163, 74, 0.5);
+            margin-top: 10px;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+        .btn:hover { transform: translateY(-2px); filter: brightness(1.1); box-shadow: 0 6px 25px rgba(22, 163, 74, 0.6); }
+        .btn:active { transform: translateY(1px); }
+        
+        .loading { color: #38bdf8; margin-top: 20px; font-size: 15px; font-weight: 600; display: none; }
+        
+        #damage-flash {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle, transparent 20%, rgba(220, 38, 38, 0.9) 100%);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 25;
+            transition: opacity 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        #countdown {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.5);
+            font-size: 140px;
+            font-weight: 900;
+            color: #fff;
+            -webkit-text-stroke: 4px #0ea5e9;
+            text-shadow: 0 0 50px rgba(14, 165, 233, 0.8);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.1s, transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 28;
+        }
+        #countdown.visible {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="bg-layer"></div>
+    <div id="damage-flash"></div>
+
+    <div id="shaker">
+        <video id="webcam" playsinline></video>
+        <canvas id="output_canvas"></canvas>
+    </div>
+
+    <div id="ui-layer">
+        <div class="hud">
+            <div class="hud-left">
+                <div class="hud-card">
+                    <span style="font-size: 20px">🔪</span>
+                    <div>
+                        <div class="hud-label">Score</div>
+                        <div class="hud-value" id="score-el">0</div>
+                    </div>
+                </div>
+                <div class="hud-card">
+                    <span style="font-size: 20px">❤️</span>
+                    <div>
+                        <div class="hud-label">Lives</div>
+                        <div class="hud-value" id="life-el">3</div>
+                    </div>
+                </div>
+            </div>
+            <div class="hud-right">
+                <div class="hud-card">
+                    <span style="font-size: 20px">⏳</span>
+                    <div>
+                        <div class="hud-label">Time</div>
+                        <div class="hud-value" id="time-el">60</div>
+                    </div>
+                </div>
+                <div class="hud-card">
+                    <span style="font-size: 20px">🏆</span>
+                    <div>
+                        <div class="hud-label">Best</div>
+                        <div class="hud-value" id="highscore-el">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="status-banner">FRENZY MODE!</div>
+        <div id="countdown"></div>
+    </div>
+
+    <div id="overlay">
+        <div class="menu-card">
+            <div class="title">Fruit Ninja Game</div>
+            <div id="instructions">
+                <div class="rules-grid">
+                    <div class="rule-item">
+                        <div class="rule-icon">🍎</div>
+                        <div class="rule-text">
+                            <span class="rule-title">Slice Fruit</span>
+                            <span class="rule-desc">+10 Points</span>
+                        </div>
+                    </div>
+                    <div class="rule-item" style="border-color: rgba(239, 68, 68, 0.3); background: rgba(239,68,68,0.05);">
+                        <div class="rule-icon">💣</div>
+                        <div class="rule-text">
+                            <span class="rule-title danger">Don't Slice!</span>
+                            <span class="rule-desc">-1 Life & -30 Pts</span>
+                        </div>
+                    </div>
+                    <div class="rule-item" style="border-color: rgba(250, 204, 21, 0.3); background: rgba(250,204,21,0.05);">
+                        <div class="rule-icon">⭐</div>
+                        <div class="rule-text">
+                            <span class="rule-title gold">Power Up</span>
+                            <span class="rule-desc">Frenzy Mode</span>
+                        </div>
+                    </div>
+                    <div class="rule-item">
+                        <div class="rule-icon">👋</div>
+                        <div class="rule-text">
+                            <span class="rule-title">Controls</span>
+                            <span class="rule-desc">Use Hand Index</span>
+                        </div>
+                    </div>
+                </div>
+                <div style="font-size: 14px; color: #64748b; margin-top: -10px; margin-bottom: 24px; line-height: 1.5;">
+                    <i>Stand back so camera sees your hand.<br>Move fast to slice!</i>
+                </div>
+            </div>
+            <div id="final-score" style="display:none; font-size: 32px; color: #facc15; margin-bottom: 24px; font-weight: 800; text-shadow: 0 4px 10px rgba(0,0,0,0.5);"></div>
+            <button class="btn" id="start-btn">Start Game</button>
+            <div class="loading" id="loading">Initializing AI Vision Model...</div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0";
+
+// --- DOM Elements ---
+const video = document.getElementById("webcam");
+const canvas = document.getElementById("output_canvas");
+const ctx = canvas.getContext("2d", { alpha: true });
+const scoreEl = document.getElementById("score-el");
+const timeEl = document.getElementById("time-el");
+const lifeEl = document.getElementById("life-el");
+const highScoreEl = document.getElementById("highscore-el");
+const statusBanner = document.getElementById("status-banner");
+const overlay = document.getElementById("overlay");
+const startBtn = document.getElementById("start-btn");
+const loadingMsg = document.getElementById("loading");
+const instructions = document.getElementById("instructions");
+const finalScoreEl = document.getElementById("final-score");
+const shaker = document.getElementById("shaker");
+const damageFlash = document.getElementById("damage-flash");
+const countdownEl = document.getElementById("countdown");
+
+// --- Game State ---
+let handLandmarker;
+let lastVideoTime = -1;
+
+let rendering = false;
+let gameRunning = false;
+let countdownActive = false;
+
+let score = 0;
+let highScore = 0;
+let timeLeft = 60;
+let lives = 3;
+let timerInterval;
+
+// --- Object Management ---
+let objects = [];   
+let droplets = []; // Liquid spray
+let pulps = [];    // Solid chunks
+let splats = [];   // Background stains
+let cutFlashes = []; // Bright flash on slice
+let slices = [];    // Sliced fruit halves
+let floatingTexts = [];
+let handTrail = [];
+
+// Hand Tracking Logic
+let handPos = { x: -100, y: -100 };
+let prevHandPos = { x: -100, y: -100 }; 
+let handVelocity = { x: 0, y: 0 };
+let isTracking = false; 
+
+// Spawning Logic
+let nextSpawnTime = 0;
+const MAX_OBJECTS = 8; 
+const MAX_PARTICLES = 120; // Cap performance
+
+// Combo Logic
+let recentSlices = 0;
+let lastSliceTime = 0;
+let frenzyUntil = 0;
+let frenzyActive = false;
+
+// Color Palette (Vibrant for Juice)
+const FRUIT_DATA = [
+    { emoji: "🍎", color: "#ef4444" }, // Red
+    { emoji: "🍌", color: "#facc15" }, // Yellow
+    { emoji: "🍉", color: "#f43f5e" }, // Pinkish Red
+    { emoji: "🍊", color: "#f97316" }, // Orange
+    { emoji: "🍇", color: "#a855f7" }, // Purple
+    { emoji: "🍓", color: "#ec4899" }, // Pink
+    { emoji: "🍍", color: "#eab308" }, // Gold
+    { emoji: "🥝", color: "#84cc16" }, // Lime
+    { emoji: "🍐", color: "#a3e635" }  // Light Green
+];
+
+// --- Highscore Init ---
+const storedBest = localStorage.getItem("fruit_ninja_best");
+if (storedBest) {
+    highScore = parseInt(storedBest, 10) || 0;
+    highScoreEl.textContent = highScore;
+} else {
+    highScoreEl.textContent = "0";
+}
+
+// --- Image Caching for Performance ---
+const emojiCache = {};
+function getCachedEmoji(emoji, radius) {
+    const size = Math.ceil(radius * 2.3); 
+    const key = emoji + size;
+    if (emojiCache[key]) return emojiCache[key];
+    
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const cx = c.getContext('2d');
+    cx.font = `${radius * 1.8}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+    cx.textAlign = "center"; 
+    cx.textBaseline = "middle";
+    // Add slight shadow for depth
+    cx.shadowColor = "rgba(0,0,0,0.3)";
+    cx.shadowBlur = 10;
+    cx.fillText(emoji, size/2, size/2 + radius*0.1);
+    
+    emojiCache[key] = c;
+    return c;
+}
+
+// --- Geometry & Math ---
+function segmentIntersectsCircle(ax, ay, bx, by, cx, cy, r) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const fx = ax - cx;
+    const fy = ay - cy;
+    const a = dx * dx + dy * dy;
+    const b = 2 * (fx * dx + fy * dy);
+    const c = fx * fx + fy * fy - r * r;
+    let disc = b * b - 4 * a * c;
+    if (disc <= 0 || a === 0) return false;
+    disc = Math.sqrt(disc);
+    const t1 = (-b - disc) / (2 * a);
+    const t2 = (-b + disc) / (2 * a);
+    return (t1 >= 0 && t1 <= 1) || (t2 >= 0 && t2 <= 1);
+}
+
+function isCutByBlade(obj) {
+    const speed = Math.hypot(handVelocity.x, handVelocity.y);
+    if (speed < 4.0) return false; 
+    
+    if (handTrail.length < 2) return false;
+    
+    const r = obj.radius * (obj.isBomb ? 0.6 : 0.85); 
+    const segmentsToCheck = 4;
+    const startIdx = Math.max(0, handTrail.length - 1 - segmentsToCheck);
+    
+    for (let i = startIdx; i < handTrail.length - 1; i++) {
+        const A = handTrail[i];
+        const B = handTrail[i + 1];
+        if (segmentIntersectsCircle(A.x, A.y, B.x, B.y, obj.x, obj.y, r)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// --- Setup & Lifecycle ---
+async function setupMediaPipe() {
+    startBtn.style.display = "none";
+    loadingMsg.style.display = "block";
+    try {
+        const vision = await FilesetResolver.forVisionTasks(
+            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0/wasm"
+        );
+        handLandmarker = await HandLandmarker.createFromOptions(vision, {
+            baseOptions: {
+                modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+                delegate: "GPU"
+            },
+            runningMode: "VIDEO",
+            numHands: 1
+        });
+        loadingMsg.style.display = "none";
+        startBtn.style.display = "inline-block";
+        startBtn.onclick = () => {
+            if (!video.srcObject) requestCamera();
+            else startGame();
+        };
+    } catch (e) {
+        loadingMsg.innerText = "Error loading AI model. Please reload.";
+        console.error(e);
+    }
+}
+
+async function requestCamera() {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ 
+            video: { width: 1280, height: 720, frameRate: { ideal: 60 } } 
+        });
+        video.srcObject = stream;
+        video.addEventListener("loadeddata", () => {
+            video.play();
+            startGame();
+        }, { once: true });
+    } catch (err) {
+        alert("Camera permission denied. Cannot play.");
+    }
+}
+
+function resetState() {
+    score = 0;
+    timeLeft = 60;
+    lives = 3;
+    frenzyUntil = 0;
+    frenzyActive = false;
+    objects = []; droplets = []; pulps = []; splats = []; cutFlashes = []; slices = []; floatingTexts = []; handTrail = [];
+    handPos = { x: -100, y: -100 };
+    prevHandPos = { x: -100, y: -100 };
+    handVelocity = { x: 0, y: 0 };
+    isTracking = false;
+    scoreEl.innerText = "0";
+    timeEl.innerText = "60";
+    lifeEl.innerText = "3";
+    statusBanner.classList.remove("visible");
+    if (timerInterval) clearInterval(timerInterval);
+}
+
+function startGame() {
+    resizeCanvas();
+    overlay.style.display = "none";
+    instructions.style.display = "block";
+    finalScoreEl.style.display = "none";
+    startBtn.innerText = "Play Again";
+    resetState();
+    if (!rendering) {
+        rendering = true;
+        requestAnimationFrame(renderLoop);
+    }
+    startCountdown();
+}
+
+function startCountdown() {
+    countdownActive = true;
+    gameRunning = false;
+    let count = 3;
+    countdownEl.textContent = count;
+    countdownEl.classList.add("visible");
+    countdownEl.style.transform = "translate(-50%, -50%) scale(0.5)";
+    setTimeout(() => countdownEl.style.transform = "translate(-50%, -50%) scale(1)", 10);
+    const interval = setInterval(() => {
+        count--;
+        if (count > 0) {
+            countdownEl.textContent = count;
+            countdownEl.style.transform = "translate(-50%, -50%) scale(0.5)";
+            setTimeout(() => countdownEl.style.transform = "translate(-50%, -50%) scale(1)", 10);
+        } else {
+            clearInterval(interval);
+            countdownEl.classList.remove("visible");
+            countdownActive = false;
+            beginGameplay();
+        }
+    }, 1000);
+}
+
+function beginGameplay() {
+    gameRunning = true;
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(() => {
+        if (!gameRunning) return;
+        timeLeft--;
+        timeEl.innerText = timeLeft;
+        if (timeLeft <= 0) endGame();
+    }, 1000);
+}
+
+function endGame() {
+    if (!gameRunning) return;
+    gameRunning = false;
+    if (timerInterval) clearInterval(timerInterval);
+    if (score > highScore) {
+        highScore = score;
+        highScoreEl.textContent = highScore;
+        localStorage.setItem("fruit_ninja_best", String(highScore));
+        floatingTexts.push(new FloatingText("NEW BEST!", canvas.width/2, canvas.height/2, "#facc15", 60));
+    }
+    setTimeout(() => {
+        overlay.style.display = "flex";
+        instructions.style.display = "none";
+        finalScoreEl.style.display = "block";
+        finalScoreEl.innerText = `Final Score: ${score}`;
+    }, 1000);
+}
+
+function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resizeCanvas);
+
+// --- Game Object Classes ---
+
+class GameObject {
+    constructor(isBomb = false, isPower = false) {
+        this.radius = isBomb ? 50 : 45 + Math.random() * 10;
+        this.x = Math.random() * (canvas.width - 100) + 50;
+        this.y = canvas.height + this.radius;
+        const targetX = canvas.width / 2 + (Math.random() - 0.5) * 300;
+        this.vx = (targetX - this.x) * (0.008 + Math.random() * 0.005);
+        this.vy = -(20 + Math.random() * 10); 
+        this.gravity = 0.45;
+        this.rotation = Math.random() * Math.PI * 2;
+        this.rotationSpeed = (Math.random() - 0.5) * 0.2;
+        this.isBomb = isBomb;
+        this.isPower = isPower;
+        this.sliced = false;
+        this.markedForDeletion = false;
+        if (this.isBomb) {
+            this.emoji = "💣"; 
+            this.juiceColor = "#333";
+        } else if (this.isPower) {
+            this.emoji = "⭐"; 
+            this.juiceColor = "#fbbf24";
+        } else {
+            const data = FRUIT_DATA[Math.floor(Math.random() * FRUIT_DATA.length)];
+            this.emoji = data.emoji;
+            this.juiceColor = data.color;
+        }
+        this.cachedImg = getCachedEmoji(this.emoji, this.radius);
+    }
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += this.gravity;
+        this.rotation += this.rotationSpeed;
+        if (this.y > canvas.height + 150) this.markedForDeletion = true;
+    }
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rotation);
+        if (this.isBomb) {
+            const scale = 1 + Math.sin(Date.now() / 100) * 0.1;
+            ctx.scale(scale, scale);
+        }
+        const size = this.cachedImg.width;
+        ctx.drawImage(this.cachedImg, -size/2, -size/2);
+        ctx.restore();
+    }
+}
+
+class SlicedPiece {
+    constructor(emoji, x, y, radius, rotation, velocity, direction) {
+        this.cachedImg = getCachedEmoji(emoji, radius); 
+        this.x = x;
+        this.y = y;
+        this.radius = radius;
+        this.rotation = rotation;
+        this.vx = velocity.x * 0.2 + (direction * (2 + Math.random() * 3));
+        this.vy = velocity.y * 0.2 - (3 + Math.random() * 4);
+        this.gravity = 0.5;
+        this.rotationSpeed = direction * 0.15;
+        this.direction = direction; 
+    }
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += this.gravity;
+        this.rotation += this.rotationSpeed;
+    }
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rotation);
+        const size = this.cachedImg.width;
+        ctx.beginPath();
+        if (this.direction === 1) ctx.rect(0, -this.radius*1.2, this.radius*1.2, this.radius*2.4); 
+        else ctx.rect(-this.radius*1.2, -this.radius*1.2, this.radius*1.2, this.radius*2.4);
+        ctx.clip();
+        ctx.drawImage(this.cachedImg, -size/2, -size/2);
+        ctx.restore();
+    }
+}
+
+// ============================================
+// === IMPROVED JUICY FX SYSTEM (The Upgrade) ===
+// ============================================
+
+// 1. DIRECTIONAL SPRAY (Cone shaped, highly liquid)
+class JuiceDroplet {
+    constructor(x, y, color, bladeVx, bladeVy) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        
+        // Blade Direction Angle
+        let bladeAngle = Math.atan2(bladeVy, bladeVx);
+        // Default to up if blade is stationary (rare)
+        if (bladeVx === 0 && bladeVy === 0) bladeAngle = -Math.PI/2;
+
+        // Fan out logic: Spread +/- 25 degrees
+        const spread = 0.45; 
+        const angle = bladeAngle + (Math.random() - 0.5) * spread;
+
+        // Velocity: Inherit blade speed but clamped
+        const bladeSpeed = Math.min(30, Math.hypot(bladeVx, bladeVy));
+        const speed = (bladeSpeed * 0.3) + (2 + Math.random() * 12);
+
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+
+        this.radius = 2 + Math.random() * 6; // Variegated sizes
+        this.life = 1.0;
+        this.decay = 0.015 + Math.random() * 0.025; // Random fade
+        
+        // Drag (Air resistance) for liquid feel
+        this.drag = 0.96; 
+    }
+
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vx *= this.drag;
+        this.vy *= this.drag;
+        this.vy += 0.5; // Gravity
+        
+        this.life -= this.decay;
+        this.radius *= 0.98; // Shrink slightly over time
+    }
+
+    draw(ctx) {
+        if (this.life <= 0) return;
+        ctx.globalAlpha = this.life;
+        ctx.fillStyle = this.color;
+        
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // ** SPECULAR HIGHLIGHT (The "Wet" Look) **
+        // A small white dot offset from center to look like light reflection
+        if (this.radius > 2) {
+            ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
+            ctx.beginPath();
+            ctx.arc(this.x - this.radius*0.3, this.y - this.radius*0.3, this.radius*0.25, 0, Math.PI*2);
+            ctx.fill();
+        }
+
+        ctx.globalAlpha = 1.0;
+    }
+}
+
+// 2. ORGANIC PULP (Darker chunks, heavy)
+class Pulp {
+    constructor(x, y, color) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        
+        // Explosion: Random direction
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 2 + Math.random() * 10;
+        
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        
+        // Shape props
+        this.size = 3 + Math.random() * 5;
+        this.rotation = Math.random() * Math.PI;
+        this.rotSpeed = (Math.random() - 0.5) * 0.4;
+        
+        this.life = 1.0;
+    }
+
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += 0.65; // Heavier gravity than juice
+        this.life -= 0.02;
+        this.rotation += this.rotSpeed;
+    }
+
+    draw(ctx) {
+        if (this.life <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = this.life;
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rotation);
+        
+        // Make pulp darker than the juice
+        ctx.fillStyle = this.color;
+        ctx.filter = "brightness(0.75)"; // Darker
+        
+        // Draw irregular rect
+        ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
+        
+        ctx.filter = "none";
+        ctx.restore();
+        ctx.globalAlpha = 1.0;
+    }
+}
+
+// 3. ORGANIC BACKGROUND SPLAT (Long lasting, messy)
+class JuiceSplat {
+    constructor(x, y, color) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        this.life = 1.0; // Lasts longer
+        this.scale = 0;
+        this.targetScale = 1 + Math.random() * 0.5;
+        
+        // Generate a random "blob" shape using points
+        this.points = [];
+        const numPoints = 8 + Math.floor(Math.random() * 5);
+        const radiusBase = 25 + Math.random() * 20;
+        
+        for (let i = 0; i < numPoints; i++) {
+            const theta = (i / numPoints) * Math.PI * 2;
+            const r = radiusBase * (0.6 + Math.random() * 0.8); // Jagged radius
+            this.points.push({
+                x: Math.cos(theta) * r,
+                y: Math.sin(theta) * r
+            });
+        }
+        
+        // Satellite drops (little blobs around the main one)
+        this.satellites = [];
+        const numSat = 3 + Math.random() * 5;
+        for (let i = 0; i < numSat; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = radiusBase * (1.2 + Math.random());
+            const r = radiusBase * (0.1 + Math.random() * 0.2);
+            this.satellites.push({
+                x: Math.cos(angle) * dist,
+                y: Math.sin(angle) * dist,
+                r: r
+            });
+        }
+    }
+
+    update() {
+        // Pop in animation
+        if (this.scale < this.targetScale) {
+            this.scale += (this.targetScale - this.scale) * 0.2;
+        }
+        // Slow fade out (lasts ~5-8 seconds at 60fps, so decay is small)
+        this.life -= 0.0025; 
+    }
+
+    draw(ctx) {
+        if (this.life <= 0) return;
+        
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.scale(this.scale, this.scale);
+        ctx.globalAlpha = this.life * 0.7; // Transparency
+        ctx.fillStyle = this.color;
+        
+        // Draw Main Organic Blob using curves
+        ctx.beginPath();
+        const p0 = this.points[0];
+        ctx.moveTo((p0.x + this.points[this.points.length-1].x)/2, (p0.y + this.points[this.points.length-1].y)/2);
+        
+        for (let i = 0; i < this.points.length; i++) {
+            const p = this.points[i];
+            const nextP = this.points[(i + 1) % this.points.length];
+            // Quadratic curve to midpoint of next segment
+            const midX = (p.x + nextP.x) / 2;
+            const midY = (p.y + nextP.y) / 2;
+            ctx.quadraticCurveTo(p.x, p.y, midX, midY);
+        }
+        ctx.fill();
+
+        // Draw Satellites
+        for(let s of this.satellites) {
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+        ctx.globalAlpha = 1.0;
+    }
+}
+
+// 4. CUT IMPACT FLASH (Directional Spark)
+class CutFlash {
+    constructor(x, y, radius, bladeAngle) {
+        this.x = x;
+        this.y = y;
+        this.radius = radius * 2.5;
+        this.angle = bladeAngle;
+        this.life = 1.0;
+    }
+
+    update() {
+        this.life -= 0.12; // Fast burst (approx 100ms)
+    }
+
+    draw(ctx) {
+        if (this.life <= 0) return;
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle);
+        ctx.globalCompositeOperation = "lighter"; // Additive glow
+        
+        // 1. Long Streak (Directional)
+        const streakW = this.radius * 3 * this.life;
+        const streakH = this.radius * 0.2 * this.life;
+        
+        const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, streakW/2);
+        grd.addColorStop(0, "rgba(255, 255, 255, 1)");
+        grd.addColorStop(1, "rgba(255, 255, 255, 0)");
+        
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, streakW/2, streakH/2, 0, 0, Math.PI*2);
+        ctx.fill();
+
+        // 2. Central Burst (Radial)
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius * 0.5 * this.life, 0, Math.PI*2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${this.life})`;
+        ctx.fill();
+        
+        ctx.restore();
+    }
+}
+// ============================================
+
+class FloatingText {
+    constructor(text, x, y, color, size=40) { 
+        this.text = text;
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        this.life = 1.0;
+        this.vy = -3;
+        this.size = size;
+    }
+    update() {
+        this.y += this.vy;
+        this.life -= 0.02;
+    }
+    draw(ctx) {
+        if(this.life <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = this.life;
+        ctx.font = `900 ${this.size}px system-ui, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.strokeStyle = "rgba(0,0,0,0.8)";
+        ctx.lineWidth = 5;
+        ctx.strokeText(this.text, this.x, this.y);
+        ctx.fillStyle = this.color;
+        ctx.fillText(this.text, this.x, this.y);
+        ctx.restore();
+    }
+}
+
+// --- Gameplay Helper Functions ---
+
+function spawnObject(forceNoBomb = false) {
+    const r = Math.random();
+    const isBomb = forceNoBomb ? false : r < 0.2; 
+    
+    // Check if we are currently in Frenzy mode
+    const isInFrenzy = performance.now() < frenzyUntil;
+
+    // Only allow spawning a power up if it's NOT a bomb AND we are NOT currently in Frenzy
+    const isPower = !isBomb && !isInFrenzy && r > 0.90;         
+    
+    objects.push(new GameObject(isBomb, isPower));
+}
+
+function triggerShake() {
+    shaker.classList.remove("shake-anim");
+    void shaker.offsetWidth; // Reflow
+    shaker.classList.add("shake-anim");
+    damageFlash.style.opacity = 1;
+    setTimeout(() => damageFlash.style.opacity = 0, 200);
+}
+
+function handleCombo() {
+    const now = performance.now();
+    if (now - lastSliceTime < 400) recentSlices++;
+    else recentSlices = 1;
+    lastSliceTime = now;
+    if (recentSlices >= 3) {
+        const texts = ["", "", "", "3 HIT", "4 HIT", "MEGA", "ULTRA", "INSANE"];
+        const t = recentSlices > 7 ? "GODLIKE" : texts[recentSlices];
+        if(t) floatingTexts.push(new FloatingText(t, canvas.width/2 + (Math.random()-0.5)*100, canvas.height/3, "#facc15", 60 + recentSlices * 5));
+    }
+}
+
+function loseLife(x, y) {
+    if (!gameRunning) return;
+    lives = Math.max(0, lives - 1);
+    lifeEl.innerText = lives;
+    triggerShake();
+    floatingTexts.push(new FloatingText("-1 LIFE", x, y, "#ef4444", 50));
+    if (lives <= 0) endGame();
+}
+
+// --- Main Render Loop ---
+
+async function renderLoop(timestamp) {
+    if (!rendering) return;
+
+    if (video.currentTime !== lastVideoTime && handLandmarker) {
+        const results = handLandmarker.detectForVideo(video, timestamp);
+        if (results.landmarks.length > 0) {
+            isTracking = true;
+            const indexTip = results.landmarks[0][8];
+            const rawX = canvas.width - indexTip.x * canvas.width;
+            const rawY = indexTip.y * canvas.height;
+            if (prevHandPos.x === -100) { prevHandPos.x = rawX; prevHandPos.y = rawY; }
+            const alpha = 0.6; 
+            const smoothX = prevHandPos.x + (rawX - prevHandPos.x) * alpha;
+            const smoothY = prevHandPos.y + (rawY - prevHandPos.y) * alpha;
+            handVelocity.x = smoothX - prevHandPos.x;
+            handVelocity.y = smoothY - prevHandPos.y;
+            const prediction = 1.0;
+            handPos.x = smoothX + handVelocity.x * prediction;
+            handPos.y = smoothY + handVelocity.y * prediction;
+            prevHandPos = { x: smoothX, y: smoothY };
+            handTrail.push({ x: handPos.x, y: handPos.y, age: 0 });
+        } else {
+            isTracking = false;
+        }
+        lastVideoTime = video.currentTime;
+    }
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 1. Draw Background Splats (First, so they are behind everything)
+    for (let i=splats.length-1; i>=0; i--) {
+        splats[i].update();
+        splats[i].draw(ctx);
+        if (splats[i].life <= 0) splats.splice(i, 1);
+    }
+
+    // 2. Gameplay Logic
+    if (gameRunning) {
+        if (timestamp >= nextSpawnTime) {
+            const elapsed = 60 - timeLeft; 
+            const difficulty = Math.min(600, Math.max(0, elapsed * 10));
+            const baseInterval = 1100 + Math.random() * 600;
+            const now = timestamp;
+            const isFrenzy = now < frenzyUntil;
+            statusBanner.classList.toggle("visible", isFrenzy);
+
+            if (isFrenzy) {
+                if (objects.length < MAX_OBJECTS + 10) { 
+                    spawnObject(true); spawnObject(true); spawnObject(true); 
+                }
+                nextSpawnTime = now + Math.max(200, (baseInterval * 0.3));
+            } else {
+                if (objects.length < MAX_OBJECTS) spawnObject();
+                nextSpawnTime = now + Math.max(400, baseInterval - difficulty);
+            }
+        }
+
+        for (let i = objects.length - 1; i >= 0; i--) {
+            const obj = objects[i];
+            obj.update();
+            obj.draw(ctx);
+
+            if (!obj.markedForDeletion && !obj.sliced) {
+                if (isCutByBlade(obj)) {
+                    obj.sliced = true;
+                    if (obj.isBomb) {
+                        score = Math.max(0, score - 30); 
+                        scoreEl.innerText = score;
+                        loseLife(obj.x, obj.y);
+                        floatingTexts.push(new FloatingText("BOMB!", obj.x, obj.y, "#ef4444"));
+                        cutFlashes.push(new CutFlash(obj.x, obj.y, obj.radius * 2, 0));
+                        objects.splice(i, 1);
+                    } else {
+                        // === CREATE NEW JUICY FX ON HIT ===
+                        
+                        // 1. Background Organic Splat
+                        splats.push(new JuiceSplat(obj.x, obj.y, obj.juiceColor));
+                        if(splats.length > 12) splats.shift(); // Limit max splats
+
+                        // 2. Directional Liquid Spray
+                        // Calculate blade angle for directional effects
+                        const bladeAngle = Math.atan2(handVelocity.y, handVelocity.x);
+                        
+                        const dropCount = 25 + Math.random() * 20;
+                        for(let p=0; p<dropCount; p++) {
+                            if(droplets.length < MAX_PARTICLES) {
+                                // Pass blade velocity to droplet for directionality
+                                droplets.push(new JuiceDroplet(obj.x, obj.y, obj.juiceColor, handVelocity.x, handVelocity.y));
+                            }
+                        }
+                        
+                        // 3. Darker Pulp Chunks
+                        const pulpCount = 5 + Math.random() * 4;
+                        for(let p=0; p<pulpCount; p++) {
+                            if(pulps.length < MAX_PARTICLES) {
+                                pulps.push(new Pulp(obj.x, obj.y, obj.juiceColor));
+                            }
+                        }
+
+                        // 4. White Directional Cut Flash
+                        cutFlashes.push(new CutFlash(obj.x, obj.y, obj.radius, bladeAngle));
+
+                        if (obj.isPower) {
+                            score += 30; 
+                            scoreEl.innerText = score; 
+                            frenzyUntil = performance.now() + 3000; // REDUCED TO 3 SECONDS
+                            floatingTexts.push(new FloatingText("FRENZY!", obj.x, obj.y, "#facc15"));
+                        } else {
+                            score += 10; 
+                            scoreEl.innerText = score; 
+                            handleCombo();
+                        }
+                        slices.push(new SlicedPiece(obj.emoji, obj.x, obj.y, obj.radius, obj.rotation, handVelocity, -1));
+                        slices.push(new SlicedPiece(obj.emoji, obj.x, obj.y, obj.radius, obj.rotation, handVelocity, 1));
+                        objects.splice(i, 1);
+                    }
+                }
+            }
+            if (obj.markedForDeletion) objects.splice(i, 1);
+        }
+    } else {
+        for (const obj of objects) { obj.update(); obj.draw(ctx); }
+    }
+
+    // 3. Render FX Layers (Back to Front)
+
+    // Cut Flashes (behind slices)
+    for (let i=cutFlashes.length-1; i>=0; i--) {
+        cutFlashes[i].update();
+        cutFlashes[i].draw(ctx);
+        if (cutFlashes[i].life <= 0) cutFlashes.splice(i, 1);
+    }
+
+    // Sliced Pieces
+    for(let i=slices.length-1; i>=0; i--) { 
+        slices[i].update(); 
+        slices[i].draw(ctx); 
+        if(slices[i].y > canvas.height + 100) slices.splice(i, 1); 
+    }
+    
+    // Pulp Chunks
+    for(let i=pulps.length-1; i>=0; i--) {
+        pulps[i].update();
+        pulps[i].draw(ctx);
+        if (pulps[i].life <= 0) pulps.splice(i, 1);
+    }
+
+    // Liquid Droplets
+    for (let i=droplets.length-1; i>=0; i--) { 
+        droplets[i].update(); 
+        droplets[i].draw(ctx); 
+        if (droplets[i].life <= 0) droplets.splice(i, 1); 
+    }
+
+    // Floating UI Text
+    for (let i=floatingTexts.length-1; i>=0; i--) { 
+        floatingTexts[i].update(); 
+        floatingTexts[i].draw(ctx); 
+        if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1); 
+    }
+
+    // 4. Draw Blade
+    for (let i = handTrail.length - 1; i >= 0; i--) {
+        handTrail[i].age++;
+        if (handTrail[i].age > 12) handTrail.splice(i, 1);
+    }
+    if (handTrail.length > 25) handTrail.splice(0, handTrail.length - 25);
+
+    if (handTrail.length > 2 && isTracking) {
+        ctx.save();
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.shadowBlur = 25;
+        ctx.shadowColor = "#38bdf8";
+        ctx.globalCompositeOperation = "lighter";
+
+        const trailLength = handTrail.length;
+        ctx.beginPath();
+        for (let i = 0; i < trailLength; i++) {
+            const p = handTrail[i];
+            const t = i / (trailLength - 1); 
+            let w;
+            if(t < 0.2) w = t * 15;
+            else if (t > 0.9) w = (1-t) * 20;
+            else w = 4;
+            if(i===0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+        }
+        
+        const head = handTrail[trailLength-1];
+        const tail = handTrail[0];
+        const grad = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+        grad.addColorStop(0, "rgba(0,0,0,0)");
+        grad.addColorStop(0.2, "rgba(56, 189, 248, 0.2)");
+        grad.addColorStop(0.8, "rgba(100, 221, 255, 0.9)");
+        grad.addColorStop(1.0, "#fff");
+        
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        for(let i=0; i<trailLength; i++) {
+            const p = handTrail[i];
+            if(i===0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "#fff";
+        ctx.translate(head.x, head.y);
+        ctx.rotate(Math.atan2(handVelocity.y, handVelocity.x));
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(0, 4);
+        ctx.lineTo(-4, 0);
+        ctx.lineTo(0, -4);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    requestAnimationFrame(renderLoop);
+}
+
+setupMediaPipe();
+</script>
+</body>
+</html>
